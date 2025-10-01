@@ -89,7 +89,7 @@ erDiagram
         int UserId FK
         int CourseId FK
         datetime EnrollmentDate
-        datetime? CompletionDate
+        datetime CompletionDate
         decimal Progress
         string Notes
         byte[] RowVersion
