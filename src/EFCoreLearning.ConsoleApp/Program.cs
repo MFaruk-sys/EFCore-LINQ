@@ -18,7 +18,7 @@ services.AddLogging(builder =>
 });
 
 services.AddDbContext<AppDbContext>(options =>
-    options.UseInMemoryDatabase("EFCoreLearningDb"));
+    options.UseSqlite("Data Source=EFCoreLearning.db"));
 
 services.AddAutoMapper(typeof(AutoMapperProfile));
 

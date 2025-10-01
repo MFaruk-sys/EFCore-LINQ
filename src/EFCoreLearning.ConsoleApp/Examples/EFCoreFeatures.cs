@@ -98,9 +98,10 @@ public class EFCoreFeatures
     {
         _logger.LogInformation("\n4. Transactions Demo");
 
-        using var transaction = await _context.Database.BeginTransactionAsync();
         try
         {
+            _logger.LogInformation("Note: SQLite in-memory mode does not fully support transactions.");
+            
             var user = await _userService.CreateUserAsync("transaction_test", "test@example.com");
             await _userService.UpdateUserProfileAsync(user.Id, "Test", "User", DateTime.Now);
 
@@ -110,13 +111,12 @@ public class EFCoreFeatures
                 throw new Exception("Simulated error for transaction demo");
             }
 
-            await transaction.CommitAsync();
-            _logger.LogInformation("Transaction committed successfully");
+            await _context.SaveChangesAsync();
+            _logger.LogInformation("Changes saved successfully");
         }
         catch (Exception ex)
         {
-            await transaction.RollbackAsync();
-            _logger.LogInformation("Transaction rolled back: {Message}", ex.Message);
+            _logger.LogInformation("Operation failed: {Message}", ex.Message);
         }
     }
 

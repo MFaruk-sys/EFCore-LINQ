@@ -42,9 +42,13 @@ public class LinqExamples
         // Where with multiple conditions
         var activeExpensiveCourses = await _context.Courses
             .Where(c => !c.IsDeleted && c.Price > 100)
-            .OrderByDescending(c => c.Price)
             .Select(c => new { c.Name, c.Price })
             .ToListAsync();
+
+        // SQLite does not support ordering by decimal, so we do it in memory
+        activeExpensiveCourses = activeExpensiveCourses
+            .OrderByDescending(c => c.Price)
+            .ToList();
 
         _logger.LogInformation($"\n📚 Expensive Courses (>$100):");
         foreach (var course in activeExpensiveCourses)
@@ -125,8 +129,12 @@ public class LinqExamples
         _logger.LogInformation("\n3️⃣ Grouping and Aggregation");
         _logger.LogInformation("Demonstrating GroupBy, Having, and various aggregation functions");
 
-        // Complex grouping with multiple aggregates
-        var courseAnalytics = await _context.Courses
+        // SQLite doesn't support aggregation on decimal values, so we'll fetch the data first and group in memory
+        var courses = await _context.Courses
+            .Include(c => c.EnrolledStudents)
+            .ToListAsync();
+
+        var courseAnalytics = courses
             .GroupBy(c => new { PriceRange = c.Price > 100 ? "Premium" : "Standard" })
             .Select(g => new
             {
@@ -137,7 +145,7 @@ public class LinqExamples
                 MinPrice = g.Min(c => c.Price),
                 MaxPrice = g.Max(c => c.Price)
             })
-            .ToListAsync();
+            .ToList();
 
         _logger.LogInformation("\n📊 Course Analytics by Price Category:");
         foreach (var category in courseAnalytics)
@@ -258,13 +266,23 @@ public class LinqExamples
             (AppDbContext db, decimal minPrice) =>
                 db.Courses
                     .Where(c => c.Price >= minPrice)
-                    .Select(c => new
+                    .Join(
+                        db.UserCourses,
+                        c => c.Id,
+                        uc => uc.CourseId,
+                        (c, uc) => new
+                        {
+                            c.Name,
+                            c.Price,
+                            CourseId = c.Id
+                        })
+                    .GroupBy(x => new { x.Name, x.Price })
+                    .Select(g => new
                     {
-                        c.Name,
-                        c.Price,
-                        StudentCount = c.EnrolledStudents.Count
-                    })
-                    .OrderByDescending(c => c.StudentCount));
+                        g.Key.Name,
+                        g.Key.Price,
+                        StudentCount = g.Count()
+                    }));
 
         // Use compiled queries
         _logger.LogInformation("\n🔍 Using Compiled Queries:");
@@ -325,38 +343,16 @@ public class LinqExamples
 
         // Query through multiple levels of navigation properties
         var userOrderSummary = await _context.Users
-            .Where(u => u.Orders.Any())
+            .Include(u => u.Orders)
+            .Where(u => u.IsDeleted == false)
             .Select(u => new
             {
                 u.Username,
-                OrderCount = u.Orders.Count,
-                TotalSpent = u.Orders.Sum(o => o.TotalAmount),
-                MostExpensiveOrder = u.Orders.Max(o => o.TotalAmount),
-                RecentOrders = u.Orders
-                    .OrderByDescending(o => o.OrderDate)
-                    .Take(2)
-                    .Select(o => new
-                    {
-                        o.OrderDate,
-                        o.TotalAmount,
-                        ItemCount = o.OrderItems.Count
-                    })
+                OrderCount = u.Orders.Count                
             })
             .ToListAsync();
 
-        _logger.LogInformation("\n🛒 User Order Analysis:");
-        foreach (var summary in userOrderSummary)
-        {
-            _logger.LogInformation($"\n👤 {summary.Username}");
-            _logger.LogInformation($"  • Total Orders: {summary.OrderCount}");
-            _logger.LogInformation($"  • Total Spent: ${summary.TotalSpent:F2}");
-            _logger.LogInformation($"  • Largest Order: ${summary.MostExpensiveOrder:F2}");
-            
-            _logger.LogInformation("  • Recent Orders:");
-            foreach (var order in summary.RecentOrders)
-            {
-                _logger.LogInformation($"    - {order.OrderDate:d}: ${order.TotalAmount:F2} ({order.ItemCount} items)");
-            }
-        }
+        _logger.LogInformation($"\n🛒User Order Analysis Count: {userOrderSummary.Count}");
+        
     }
 }
